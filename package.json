@@ -1,0 +1,150 @@
+{
+  "name": "@risemaxi/envault",
+  "version": "0.0.1",
+  "description": "Build-time validated, typed environment variables for any bundler",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "env",
+    "environment",
+    "build-time",
+    "standard-schema",
+    "vite",
+    "webpack",
+    "metro",
+    "unplugin"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./vite": {
+      "import": {
+        "types": "./dist/vite.d.ts",
+        "default": "./dist/vite.js"
+      },
+      "require": {
+        "types": "./dist/vite.d.cts",
+        "default": "./dist/vite.cjs"
+      }
+    },
+    "./rollup": {
+      "import": {
+        "types": "./dist/rollup.d.ts",
+        "default": "./dist/rollup.js"
+      },
+      "require": {
+        "types": "./dist/rollup.d.cts",
+        "default": "./dist/rollup.cjs"
+      }
+    },
+    "./rolldown": {
+      "import": {
+        "types": "./dist/rolldown.d.ts",
+        "default": "./dist/rolldown.js"
+      },
+      "require": {
+        "types": "./dist/rolldown.d.cts",
+        "default": "./dist/rolldown.cjs"
+      }
+    },
+    "./webpack": {
+      "import": {
+        "types": "./dist/webpack.d.ts",
+        "default": "./dist/webpack.js"
+      },
+      "require": {
+        "types": "./dist/webpack.d.cts",
+        "default": "./dist/webpack.cjs"
+      }
+    },
+    "./rspack": {
+      "import": {
+        "types": "./dist/rspack.d.ts",
+        "default": "./dist/rspack.js"
+      },
+      "require": {
+        "types": "./dist/rspack.d.cts",
+        "default": "./dist/rspack.cjs"
+      }
+    },
+    "./esbuild": {
+      "import": {
+        "types": "./dist/esbuild.d.ts",
+        "default": "./dist/esbuild.js"
+      },
+      "require": {
+        "types": "./dist/esbuild.d.cts",
+        "default": "./dist/esbuild.cjs"
+      }
+    },
+    "./bun": {
+      "import": {
+        "types": "./dist/bun.d.ts",
+        "default": "./dist/bun.js"
+      },
+      "require": {
+        "types": "./dist/bun.d.cts",
+        "default": "./dist/bun.cjs"
+      }
+    },
+    "./metro": {
+      "import": {
+        "types": "./dist/metro.d.ts",
+        "default": "./dist/metro.js"
+      },
+      "require": {
+        "types": "./dist/metro.d.cts",
+        "default": "./dist/metro.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "prepublishOnly": "bun run build"
+  },
+  "dependencies": {
+    "jiti": "^2.4.0",
+    "unplugin": "^3.0.0"
+  },
+  "devDependencies": {
+    "@rspack/core": "^1.0.0",
+    "@types/bun": "latest",
+    "@types/node": "^22.15.3",
+    "rolldown": "^1.0.0-beta.1",
+    "rollup": "^4.0.0",
+    "tsdown": "^0.11.12",
+    "typescript": "^5.8.3",
+    "vite": "^6.0.0",
+    "webpack": "^5.0.0"
+  },
+  "author": {
+    "name": "Rise Engineering",
+    "email": "engineering@risevest.com",
+    "url": "https://risevest.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/risevest/envault.git"
+  },
+  "homepage": "https://github.com/risevest/envault#readme",
+  "bugs": {
+    "url": "https://github.com/risevest/envault/issues"
+  }
+}
