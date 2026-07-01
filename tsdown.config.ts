@@ -1,8 +1,10 @@
 import { defineConfig } from "tsdown";
 
 // `unplugin`/`jiti` (dependencies) and node builtins are externalized by
-// tsdown automatically, so no manual `external` list is needed.
+// tsdown automatically. `vite` is only reached through a dynamic import in the
+// Vite integration, so it must stay external rather than be bundled in.
 export default defineConfig({
+  external: ["vite"],
   entry: [
     "src/index.ts",
     "src/vite.ts",

@@ -21,6 +21,7 @@ export const unplugin = createUnplugin((raw?: EnvaultOptions) => {
 
   let schemaPath: string | undefined;
   let moduleCode: string | undefined;
+  let env: RawEnv = process.env as RawEnv;
 
   async function resolveEnv(): Promise<ValidatedEnv> {
     if (options.schema && options.schemaFile) {
@@ -29,11 +30,11 @@ export const unplugin = createUnplugin((raw?: EnvaultOptions) => {
       );
     }
     if (options.schema) {
-      return validateEnv(options.schema, process.env as RawEnv);
+      return validateEnv(options.schema, env);
     }
     if (options.schemaFile) {
       schemaPath = path.resolve(process.cwd(), options.schemaFile);
-      return loadSchemaEnv(schemaPath, process.env as RawEnv);
+      return loadSchemaEnv(schemaPath, env);
     }
     throw new Error(
       "[envault] Provide either `schema` or `schemaFile` in plugin options.",
@@ -49,6 +50,18 @@ export const unplugin = createUnplugin((raw?: EnvaultOptions) => {
 
   return {
     name: "envault",
+
+    // Vite reads .env files into `import.meta.env`, never `process.env`, so take
+    // the values from Vite's own loader (with the resolved mode and envDir).
+    vite: {
+      async configResolved(config) {
+        const { loadEnv } = await import("vite");
+        env = {
+          ...(process.env as RawEnv),
+          ...loadEnv(config.mode, config.envDir, ""),
+        };
+      },
+    },
 
     async buildStart() {
       moduleCode = generateModule(await resolveEnv());

@@ -1,6 +1,6 @@
 {
   "name": "@risemaxi/envault",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Build-time validated, typed environment variables for any bundler",
   "type": "module",
   "license": "MIT",

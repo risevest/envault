@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import envault, {
   envault as namedEnvault,
   rollup,
@@ -103,5 +106,26 @@ describe("envault plugin", () => {
   it("exposes bundler factories as functions", () => {
     expect(typeof vite).toBe("function");
     expect(typeof rollup).toBe("function");
+  });
+
+  it("reads env from Vite's loader (.env files), which Vite keeps out of process.env", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "envault-vite-"));
+    fs.writeFileSync(path.join(dir, ".env.local"), "MY_VAR=from_env_file\n");
+    try {
+      const p: any = vite({
+        schema: makeSchema((v: any) => ({ value: { MY_VAR: v.MY_VAR } })),
+      });
+      expect(process.env.MY_VAR).toBeUndefined();
+
+      const configResolved = p.configResolved.handler ?? p.configResolved;
+      await configResolved.call({}, { mode: "development", envDir: dir });
+      await p.buildStart.call(buildContext);
+
+      expect(p.load.handler.call({}, "\0virtual:env")).toBe(
+        'export const env = {"MY_VAR":"from_env_file"};\n',
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

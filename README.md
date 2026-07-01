@@ -97,6 +97,8 @@ module.exports = withEnvConfig(config, {
 
 `withEnvConfig` preserves any existing `resolver.resolveRequest` (including Expo's defaults) and delegates every other module to it.
 
+Validation runs when the virtual module is first bundled, not when the Metro config is loaded. Tools that merely load your config without bundling — such as EAS Build's fingerprint and config-resolution steps, which run before your project's env vars are injected — therefore don't trip validation on env that isn't present yet.
+
 > Metro's resolver is synchronous, so an **inline** `schema` passed to `withEnvConfig` must validate synchronously. Use `schemaFile` for asynchronous schemas.
 
 ## Passing a schema directly
@@ -131,7 +133,13 @@ No schema-library code or validation logic ends up in the final bundle.
 
 ### Where env values come from
 
-envault validates `process.env`. Your bundler/runtime is responsible for populating it — Vite and Expo both load `.env` files into the environment. For plain Node builds, load your `.env` (e.g. with `dotenv`) before the build runs.
+envault validates the environment your bundler/runtime provides, using each one's native env loading:
+
+- **Vite** loads `.env` files into `import.meta.env`, not `process.env`, so envault reads them through Vite's own loader (honoring your `mode` and `envDir`). `.env`, `.env.local`, and `.env.[mode]` work with no extra setup.
+- **Bun** and **Expo / Metro** load `.env` files into `process.env`, which envault reads directly.
+- **Rollup, Rolldown, webpack, Rspack, and esbuild** have no built-in `.env` loading. Populate `process.env` yourself — real environment variables (CI, shell) or a loader like `dotenv` (`import "dotenv/config"`) before the build.
+
+Real `process.env` values always take precedence over values from `.env` files.
 
 ## Options
 
