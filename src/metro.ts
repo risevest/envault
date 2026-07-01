@@ -9,6 +9,12 @@ import { validateEnvSync } from "./validate.js";
 const DEFAULT_VIRTUAL_MODULE = "virtual:env";
 const DEFAULT_DTS_FILE = "./env.d.ts";
 
+// Written only in non-bundling contexts where env is not yet available; every
+// real bundle re-validates and overwrites it before it can be imported.
+const UNVALIDATED_STUB = `throw new Error(${JSON.stringify(
+  "[envault] The env module was bundled before validation ran. This should not happen — please report it.",
+)});\n`;
+
 /**
  * Wrap a Metro config so that importing the virtual env module resolves to a
  * generated file containing the validated values. Validation runs on the first
@@ -82,6 +88,19 @@ export const withEnvConfig: WithEnvConfig = (config, options) => {
   }
 
   writeDts();
+  // Generate the module up front so it exists in Metro's file map before the
+  // bundle scans it — Metro cannot compute a SHA-1 for a file created mid-bundle.
+  // If env is not populated yet (e.g. EAS Build's fingerprint and config
+  // resolution steps run before the project's env vars are injected), write a
+  // stub instead of failing; validation runs — and fails the build if the env is
+  // still invalid — when the module is resolved during an actual bundle.
+  try {
+    revalidate();
+  } catch {
+    if (!fs.existsSync(generatedModule)) {
+      writeIfChanged(generatedModule, UNVALIDATED_STUB);
+    }
+  }
 
   const originalResolveRequest = config.resolver?.resolveRequest;
 
@@ -91,9 +110,6 @@ export const withEnvConfig: WithEnvConfig = (config, options) => {
       ...config.resolver,
       resolveRequest: (context, moduleName, platform) => {
         if (moduleName === virtualModule) {
-          // Validate here, not at config-load time: Metro also loads the config
-          // outside bundling (e.g. EAS Build's fingerprint step, before env vars
-          // are injected), where validation would fail on env not yet present.
           revalidate();
           return { type: "sourceFile", filePath: generatedModule };
         }

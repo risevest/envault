@@ -33,7 +33,7 @@ function generatedPath(dir: string): string {
 }
 
 describe("withEnvConfig (Metro)", () => {
-  it("writes the exact env module and resolves the virtual module to it", () => {
+  it("writes the generated module at config-load time (so Metro can map it before bundling) and resolves to it", () => {
     const dir = projectWithSchema();
     const config = withEnvConfig(
       { projectRoot: dir } as MetroConfig,
@@ -41,18 +41,19 @@ describe("withEnvConfig (Metro)", () => {
     );
     const generated = generatedPath(dir);
 
+    expect(fs.readFileSync(generated, "utf8")).toBe(
+      'export const env = {"FOO":"bar"};\n',
+    );
+
     const resolved = config.resolver!.resolveRequest!(
       { originModulePath: path.join(dir, "app.ts") } as any,
       "virtual:env",
       "ios",
     );
     expect(resolved).toEqual({ type: "sourceFile", filePath: generated });
-    expect(fs.readFileSync(generated, "utf8")).toBe(
-      'export const env = {"FOO":"bar"};\n',
-    );
   });
 
-  it("does not validate at config-load time — only when the virtual module is resolved", () => {
+  it("does not fail at config-load time when env is invalid — it validates when the module is resolved", () => {
     const dir = tmpDir();
     const config = withEnvConfig({ projectRoot: dir } as MetroConfig, {
       schema: makeSchema(() => ({
@@ -60,7 +61,8 @@ describe("withEnvConfig (Metro)", () => {
       })),
     });
 
-    expect(fs.existsSync(generatedPath(dir))).toBe(false);
+    expect(fs.existsSync(generatedPath(dir))).toBe(true);
+    expect(fs.readFileSync(generatedPath(dir), "utf8")).toMatch(/^throw new Error/);
 
     expect(
       throwMessage(() =>
@@ -133,14 +135,9 @@ describe("withEnvConfig (Metro)", () => {
 
   it("writes under node_modules/.cache (never the project root, so it can't be committed)", () => {
     const dir = projectWithSchema();
-    const config = withEnvConfig(
+    withEnvConfig(
       { projectRoot: dir } as MetroConfig,
       { schemaFile: "env.schema.mjs" },
-    );
-    config.resolver!.resolveRequest!(
-      { originModulePath: path.join(dir, "app.ts") } as any,
-      "virtual:env",
-      "ios",
     );
     expect(fs.existsSync(generatedPath(dir))).toBe(true);
     expect(fs.existsSync(path.join(dir, ".envault"))).toBe(false);
@@ -148,14 +145,9 @@ describe("withEnvConfig (Metro)", () => {
 
   it("supports an inline synchronous schema", () => {
     const dir = tmpDir();
-    const config = withEnvConfig(
+    withEnvConfig(
       { projectRoot: dir } as MetroConfig,
       { schema: makeSchema(() => ({ value: { A: 1 } })) },
-    );
-    config.resolver!.resolveRequest!(
-      { originModulePath: path.join(dir, "app.ts") } as any,
-      "virtual:env",
-      "ios",
     );
     expect(fs.readFileSync(generatedPath(dir), "utf8")).toBe(
       'export const env = {"A":1};\n',
