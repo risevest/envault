@@ -1,6 +1,7 @@
 import path from "node:path";
 import { createUnplugin, type UnpluginOptions } from "unplugin";
 import { generateDts, generateModule, relativeImport } from "./codegen.js";
+import { selectPublicEnv } from "./expose.js";
 import { writeIfChanged } from "./io.js";
 import { clearSchemaCache, loadSchemaEnv } from "./load.js";
 import type { EnvaultOptions, RawEnv, ValidatedEnv } from "./types.js";
@@ -64,7 +65,7 @@ export const unplugin = createUnplugin((raw?: EnvaultOptions) => {
     },
 
     async buildStart() {
-      moduleCode = generateModule(await resolveEnv());
+      moduleCode = generateModule(selectPublicEnv(await resolveEnv(), options));
       writeDts();
       if (schemaPath) this.addWatchFile?.(schemaPath);
     },
@@ -94,7 +95,7 @@ export const unplugin = createUnplugin((raw?: EnvaultOptions) => {
       if (!schemaPath || path.resolve(id) !== schemaPath) return;
       clearSchemaCache();
       try {
-        moduleCode = generateModule(await resolveEnv());
+        moduleCode = generateModule(selectPublicEnv(await resolveEnv(), options));
         writeDts();
       } catch (error) {
         // Keep the last good module so the dev server stays up; surface the
@@ -123,6 +124,7 @@ export const bun = unplugin.bun;
 export { validateEnv, validateEnvSync } from "./validate.js";
 export { loadSchemaEnv, clearSchemaCache } from "./load.js";
 export { generateModule, generateDts, relativeImport } from "./codegen.js";
+export { selectPublicEnv, DEFAULT_PUBLIC_PREFIXES } from "./expose.js";
 export type {
   EnvaultOptions,
   StandardSchemaV1,

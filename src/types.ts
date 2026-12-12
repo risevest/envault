@@ -61,6 +61,20 @@ export interface EnvaultOptions {
   virtualModule?: string;
   /** Where to write the generated `.d.ts`. Defaults to `"./env.d.ts"`. */
   dtsFile?: string;
+  /**
+   * Name prefixes of variables that may be inlined into the bundle. Defaults to
+   * `["VITE_", "EXPO_PUBLIC_", "PUBLIC_"]`. A validated variable without one of
+   * these prefixes (and not in `clientAllowlist`) fails the build.
+   */
+  publicPrefix?: string | string[];
+  /** Exact variable names that may be inlined into the bundle whatever their prefix. */
+  clientAllowlist?: string[];
+  /**
+   * Inline every validated variable, whatever its name. Only for bundles that
+   * never reach a browser or device (a server build): anything inlined into
+   * client code is readable by anyone who has the app.
+   */
+  unsafeExposeAll?: boolean;
 }
 
 /** Options for the Metro integration. */

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { generateDts, generateModule, relativeImport } from "./codegen.js";
+import { selectPublicEnv } from "./expose.js";
 import { writeIfChanged } from "./io.js";
 import { loadSchemaEnv } from "./load.js";
 import type { RawEnv, ValidatedEnv, WithEnvConfig } from "./types.js";
@@ -82,7 +83,7 @@ export const withEnvConfig: WithEnvConfig = (config, options) => {
       ? loadSchemaEnv(schemaPath, process.env as RawEnv)
       : validateEnvSync(options.schema!, process.env as RawEnv);
 
-    writeIfChanged(generatedModule, generateModule(env));
+    writeIfChanged(generatedModule, generateModule(selectPublicEnv(env, options)));
     writeDts();
     lastMtimeMs = mtimeMs;
   }
@@ -124,6 +125,7 @@ export const withEnvConfig: WithEnvConfig = (config, options) => {
 export { validateEnv, validateEnvSync } from "./validate.js";
 export { loadSchemaEnv, clearSchemaCache } from "./load.js";
 export { generateModule, generateDts, relativeImport } from "./codegen.js";
+export { selectPublicEnv, DEFAULT_PUBLIC_PREFIXES } from "./expose.js";
 export type {
   MetroEnvOptions,
   MetroConfig,

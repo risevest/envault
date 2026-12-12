@@ -60,15 +60,15 @@ describe("envault plugin", () => {
   });
 
   it("loads the exact validated module after buildStart", async () => {
-    const p = plugin({ schema: makeSchema(() => ({ value: { FOO: "hello" } })) });
+    const p = plugin({ schema: makeSchema(() => ({ value: { VITE_FOO: "hello" } })) });
     await p.buildStart.call(buildContext);
     expect(p.load.handler.call({}, "\0virtual:env")).toBe(
-      'export const env = {"FOO":"hello"};\n',
+      'export const env = {"VITE_FOO":"hello"};\n',
     );
   });
 
   it("matches only the resolved id in the load filter", async () => {
-    const p = plugin({ schema: makeSchema(() => ({ value: { FOO: "hello" } })) });
+    const p = plugin({ schema: makeSchema(() => ({ value: { VITE_FOO: "hello" } })) });
     await p.buildStart.call(buildContext);
     expect(p.load.filter.id.test("\0virtual:env")).toBe(true);
     expect(p.load.filter.id.test("virtual:env")).toBe(false);
@@ -110,20 +110,83 @@ describe("envault plugin", () => {
 
   it("reads env from Vite's loader (.env files), which Vite keeps out of process.env", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "envault-vite-"));
-    fs.writeFileSync(path.join(dir, ".env.local"), "MY_VAR=from_env_file\n");
+    fs.writeFileSync(path.join(dir, ".env.local"), "VITE_MY_VAR=from_env_file\n");
     try {
       const p: any = vite({
-        schema: makeSchema((v: any) => ({ value: { MY_VAR: v.MY_VAR } })),
+        schema: makeSchema((v: any) => ({ value: { VITE_MY_VAR: v.VITE_MY_VAR } })),
       });
-      expect(process.env.MY_VAR).toBeUndefined();
+      expect(process.env.VITE_MY_VAR).toBeUndefined();
 
       const configResolved = p.configResolved.handler ?? p.configResolved;
       await configResolved.call({}, { mode: "development", envDir: dir });
       await p.buildStart.call(buildContext);
 
       expect(p.load.handler.call({}, "\0virtual:env")).toBe(
-        'export const env = {"MY_VAR":"from_env_file"};\n',
+        'export const env = {"VITE_MY_VAR":"from_env_file"};\n',
       );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("envault plugin public-variable guard", () => {
+  const secretSchema = () =>
+    makeSchema(() => ({ value: { VITE_API_URL: "https://api", SECRET: "s3cr3t-value" } }));
+
+  it("fails the build instead of inlining a variable without a public prefix", async () => {
+    const p = plugin({ schema: secretSchema() });
+    const message = await rejectMessage(p.buildStart.call(buildContext));
+    expect(message).toContain("non-public variables into the bundle: SECRET.");
+    expect(message).not.toContain("s3cr3t-value");
+  });
+
+  it("inlines a variable listed in clientAllowlist", async () => {
+    const p = plugin({
+      schema: makeSchema(() => ({ value: { VITE_A: "a", API_URL: "https://api" } })),
+      clientAllowlist: ["API_URL"],
+    });
+    await p.buildStart.call(buildContext);
+    expect(p.load.handler.call({}, "\0virtual:env")).toBe(
+      'export const env = {"VITE_A":"a","API_URL":"https://api"};\n',
+    );
+  });
+
+  it("honours a custom publicPrefix in place of the defaults", async () => {
+    const ok = plugin({
+      schema: makeSchema(() => ({ value: { APP_URL: "u" } })),
+      publicPrefix: "APP_",
+    });
+    await ok.buildStart.call(buildContext);
+    expect(ok.load.handler.call({}, "\0virtual:env")).toBe('export const env = {"APP_URL":"u"};\n');
+
+    const rejected = plugin({
+      schema: makeSchema(() => ({ value: { VITE_URL: "u" } })),
+      publicPrefix: ["APP_"],
+    });
+    expect(await rejectMessage(rejected.buildStart.call(buildContext))).toContain(
+      "bundle: VITE_URL.",
+    );
+  });
+
+  it("inlines everything only with an explicit unsafeExposeAll: true", async () => {
+    const p = plugin({ schema: secretSchema(), unsafeExposeAll: true });
+    await p.buildStart.call(buildContext);
+    expect(p.load.handler.call({}, "\0virtual:env")).toContain('"SECRET":"s3cr3t-value"');
+  });
+
+  it("keeps a server secret read from Vite's .env loader out of the module", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "envault-vite-"));
+    fs.writeFileSync(path.join(dir, ".env.local"), "DB_PASSWORD=from_env_file_secret\n");
+    try {
+      const p: any = vite({
+        schema: makeSchema((v: any) => ({ value: { DB_PASSWORD: v.DB_PASSWORD } })),
+      });
+      const configResolved = p.configResolved.handler ?? p.configResolved;
+      await configResolved.call({}, { mode: "development", envDir: dir });
+      const message = await rejectMessage(p.buildStart.call(buildContext));
+      expect(message).toContain("bundle: DB_PASSWORD.");
+      expect(message).not.toContain("from_env_file_secret");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

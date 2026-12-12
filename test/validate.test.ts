@@ -69,3 +69,32 @@ describe("validateEnvSync", () => {
     );
   });
 });
+
+describe("validator messages never echo env values", () => {
+  it("removes the value of the variable the issue is about", async () => {
+    const schema = makeSchema(() => ({
+      issues: [{ message: "Expected a number, got abc123def", path: ["PORT"] }],
+    }));
+    expect(await rejectMessage(validateEnv(schema, { PORT: "abc123def" }))).toBe(
+      "[envault] Environment validation failed:\n  - PORT: Expected a number, got [redacted]",
+    );
+  });
+
+  it("removes long env values wherever they appear, and quoted received values", () => {
+    const schema = makeSchema(() => ({
+      issues: [
+        { message: "mismatch with sk_live_0123456789abcdef", path: ["OTHER"] },
+        { message: "Invalid enum value. Expected 'a' | 'b', received 'c'", path: ["MODE"] },
+      ],
+    }));
+    expect(
+      throwMessage(() =>
+        validateEnvSync(schema, { TOKEN: "sk_live_0123456789abcdef", MODE: "c" }),
+      ),
+    ).toBe(
+      "[envault] Environment validation failed:\n" +
+        "  - OTHER: mismatch with [redacted]\n" +
+        "  - MODE: Invalid enum value. Expected 'a' | 'b', received '[redacted]'",
+    );
+  });
+});
