@@ -23,11 +23,14 @@ npm install -D @risemaxi/envault
 import { z } from "zod";
 
 export default z.object({
-  API_URL: z.string().url(),
-  SECRET: z.string().min(1),
-  PORT: z.coerce.number().default(3000),
+  VITE_API_URL: z.string().url(),
+  VITE_PORT: z.coerce.number().default(3000),
 });
 ```
+
+Every value in the schema is inlined into your bundle, and anyone with the app can read it. Put only
+public values here: no API secrets, private keys or database URLs. envault enforces this; see
+[Public variables only](#public-variables-only).
 
 ### 2. Add the plugin
 
@@ -46,8 +49,8 @@ export default defineConfig({
 ```ts
 import { env } from "virtual:env";
 
-console.log(env.API_URL); // string
-console.log(env.PORT); // number
+console.log(env.VITE_API_URL); // string
+console.log(env.VITE_PORT); // number
 ```
 
 A `./env.d.ts` is generated next to your config so `env` is fully typed from the schema's output.
@@ -110,8 +113,8 @@ import { z } from "zod";
 import envault from "@risemaxi/envault/vite";
 
 const schema = z.object({
-  API_URL: z.string(),
-  PORT: z.coerce.number().default(3000),
+  VITE_API_URL: z.string(),
+  VITE_PORT: z.coerce.number().default(3000),
 });
 
 export default {
@@ -121,12 +124,27 @@ export default {
 
 With an inline schema no `.d.ts` is generated (there is no file path to reference). Type `virtual:env` yourself, or use `schemaFile` to get types for free.
 
+## Public variables only
+
+The generated module is shipped to the browser or device, so envault only inlines variables whose
+names mark them as public. By default those are names starting with `VITE_`, `EXPO_PUBLIC_` or
+`PUBLIC_`. If the schema's output holds any other key, the build fails and names the keys (never
+their values).
+
+- `publicPrefix`: replace the default prefixes, for example `publicPrefix: "APP_"`.
+- `clientAllowlist`: exact names to inline whatever their prefix, for example `["API_URL"]`.
+- `unsafeExposeAll: true`: inline everything. Only for bundles that never reach a client, such as a
+  server build.
+
+Validation error messages never include the received values, so a failed build does not print a
+secret to the terminal or a CI log.
+
 ## How it works
 
-1. For a `schemaFile`, envault loads the schema **in a child process** with [jiti](https://github.com/unjs/jiti), so `.ts`/`.js` schemas and their imports work the same in any project — CommonJS or ESM, any Node ≥ 18 — and validation runs in the child. The schema library stays out of the build process.
+1. For a `schemaFile`, envault loads the schema **in a child process** with [jiti](https://github.com/unjs/jiti) and hands it the env over stdin, never on the command line, so `.ts`/`.js` schemas and their imports work the same in any project (CommonJS or ESM, any Node ≥ 18), and validation runs in the child. The schema library stays out of the build process.
 2. For an inline `schema`, validation runs directly in the build.
 3. **If validation fails, the build fails**, listing every missing/invalid variable.
-4. On success the virtual module is generated as `export const env = { ... }` with the validated values inlined. Keys are JSON-quoted, so even names like `MY-VAR` are reachable via `env["MY-VAR"]`.
+4. On success the public validated values (see [Public variables only](#public-variables-only)) are inlined as `export const env = { ... }`. Keys are JSON-quoted, so even names like `MY-VAR` are reachable via `env["MY-VAR"]`.
 5. A `.d.ts` is written so `env` is typed directly from the schema's output.
 
 No schema-library code or validation logic ends up in the final bundle.
@@ -149,6 +167,9 @@ Real `process.env` values always take precedence over values from `.env` files.
 | `schemaFile`    | `string`           | —               | Path (from project root) to a module that default-exports a schema. |
 | `virtualModule` | `string`           | `"virtual:env"` | The virtual module specifier to import from.                        |
 | `dtsFile`       | `string`           | `"./env.d.ts"`  | Where to write the generated `.d.ts`.                               |
+| `publicPrefix`  | `string \| string[]` | `["VITE_", "EXPO_PUBLIC_", "PUBLIC_"]` | Name prefixes that may be inlined into the bundle. |
+| `clientAllowlist` | `string[]`       | `[]`            | Exact names that may be inlined whatever their prefix.              |
+| `unsafeExposeAll` | `boolean`        | `false`         | Inline every validated variable. Server-only bundles.               |
 
 `schema` and `schemaFile` are mutually exclusive; provide exactly one.
 

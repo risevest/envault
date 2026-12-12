@@ -113,3 +113,35 @@ export default schema;`,
     expect(loadSchemaEnv(file, { PORT: "7777" })).toEqual({ PORT: 7777 });
   });
 });
+
+describe("loadSchemaEnv secret handling", () => {
+  it("never puts env values on the child process command line", () => {
+    const marker = "cmdline-secret-7f3a9c2e1b";
+    // The schema reads its own command line the way another local user would.
+    const file = writeSchema(`
+import { execFileSync } from "node:child_process";
+export default { "~standard": { version: 1, vendor: "t", validate: (v: any) => ({
+  value: { FOO: v.FOO, CMDLINE: execFileSync("ps", ["-ww", "-o", "args=", "-p", String(process.pid)]).toString() },
+}) } };`);
+    const result = loadSchemaEnv(file, { FOO: marker }) as { FOO: string; CMDLINE: string };
+    expect(result.FOO).toBe(marker);
+    expect(result.CMDLINE).toContain("jiti");
+    expect(result.CMDLINE).not.toContain(marker);
+  });
+
+  it("strips received values from validator messages", () => {
+    const file = writeSchema(`
+export default { "~standard": { version: 1, vendor: "t", validate: (v: any) => ({
+  issues: [{ message: 'Invalid URL: Received "' + v.API_URL + '"', path: ["API_URL"] },
+           { message: "must be 'a' or 'b' (was '" + v.MODE + "')", path: ["MODE"] }],
+}) } };`);
+    const message = throwMessage(() =>
+      loadSchemaEnv(file, { API_URL: "postgres://user:hunter2-pw@db", MODE: "zz" }),
+    );
+    expect(message).toBe(
+      "[envault] Environment validation failed:\n" +
+        '  - API_URL: Invalid URL: Received "[redacted]"\n' +
+        "  - MODE: must be 'a' or 'b' (was '[redacted]')",
+    );
+  });
+});

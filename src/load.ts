@@ -41,24 +41,25 @@ function resolveJiti(): string | null {
 }
 
 /**
- * The child-process program. jiti loads the schema module — handling
- * TypeScript, ESM/CJS interop, and any project layout uniformly — then `env` is
- * validated and the result written to `outFile`. The schema and its validation
- * library never enter the parent (build) process.
+ * The child-process program. jiti loads the schema module (handling
+ * TypeScript, ESM/CJS interop, and any project layout uniformly), then the env
+ * read from stdin is validated and the result written to `outFile`. The schema
+ * and its validation library never enter the parent (build) process.
+ *
+ * The env travels over stdin, never in the program text: the program is a
+ * command-line argument, and arguments are readable by other local users
+ * through `ps` and /proc/<pid>/cmdline.
  */
 function buildScript(
   jitiPath: string,
   schemaFile: string,
   outFile: string,
-  env: RawEnv,
 ): string {
-  // env is embedded double-encoded so any value round-trips through JSON.parse.
-  const envLiteral = JSON.stringify(JSON.stringify(env));
   return `
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const { createJiti } = require(${JSON.stringify(jitiPath)});
-const ENV = JSON.parse(${envLiteral});
+const ENV = JSON.parse(fs.readFileSync(0, "utf8"));
 const SCHEMA = ${JSON.stringify(schemaFile)};
 const OUT = ${JSON.stringify(outFile)};
 
@@ -80,7 +81,7 @@ jiti
           path: i.path ? i.path.map((s) => (s && typeof s === "object" ? s.key : s)) : undefined,
         })) }
       : { value: result.value };
-    fs.writeFileSync(OUT, JSON.stringify(payload));
+    fs.writeFileSync(OUT, JSON.stringify(payload), { mode: 0o600 });
   })
   .catch((err) => {
     process.stderr.write(String((err && err.stack) || err));
@@ -115,7 +116,7 @@ export function loadSchemaEnv(schemaFile: string, env: RawEnv): ValidatedEnv {
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "envault-"));
   const outFile = path.join(tmpDir, "result.json");
-  const script = buildScript(jitiPath, schemaFile, outFile, env);
+  const script = buildScript(jitiPath, schemaFile, outFile);
   // Bun runs the program natively; Node only needs quiet startup.
   const flags = process.versions.bun ? [] : ["--no-warnings"];
 
@@ -125,7 +126,8 @@ export function loadSchemaEnv(schemaFile: string, env: RawEnv): ValidatedEnv {
         cwd: path.dirname(schemaFile),
         env: process.env,
         timeout: 60_000,
-        stdio: ["ignore", "inherit", "pipe"],
+        input: JSON.stringify(env),
+        stdio: ["pipe", "inherit", "pipe"],
       });
     } catch (err) {
       const stderr = (err as { stderr?: Buffer }).stderr?.toString().trim() ?? "";
@@ -149,7 +151,7 @@ export function loadSchemaEnv(schemaFile: string, env: RawEnv): ValidatedEnv {
       );
     }
 
-    if (payload.issues) throw validationError(payload.issues);
+    if (payload.issues) throw validationError(payload.issues, env);
 
     const value = payload.value as ValidatedEnv;
     cache.set(schemaFile, { key, value });

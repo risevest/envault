@@ -20,7 +20,7 @@ afterEach(() => {
   clearSchemaCache();
 });
 
-const SCHEMA_SOURCE = `export default { "~standard": { version: 1, vendor: "t", validate: (v) => ({ value: { FOO: String(v.FOO ?? "bar") } }) } };`;
+const SCHEMA_SOURCE = `export default { "~standard": { version: 1, vendor: "t", validate: (v) => ({ value: { EXPO_PUBLIC_FOO: String(v.EXPO_PUBLIC_FOO ?? "bar") } }) } };`;
 
 function projectWithSchema(): string {
   const dir = tmpDir();
@@ -42,7 +42,7 @@ describe("withEnvConfig (Metro)", () => {
     const generated = generatedPath(dir);
 
     expect(fs.readFileSync(generated, "utf8")).toBe(
-      'export const env = {"FOO":"bar"};\n',
+      'export const env = {"EXPO_PUBLIC_FOO":"bar"};\n',
     );
 
     const resolved = config.resolver!.resolveRequest!(
@@ -147,10 +147,10 @@ describe("withEnvConfig (Metro)", () => {
     const dir = tmpDir();
     withEnvConfig(
       { projectRoot: dir } as MetroConfig,
-      { schema: makeSchema(() => ({ value: { A: 1 } })) },
+      { schema: makeSchema(() => ({ value: { EXPO_PUBLIC_A: 1 } })) },
     );
     expect(fs.readFileSync(generatedPath(dir), "utf8")).toBe(
-      'export const env = {"A":1};\n',
+      'export const env = {"EXPO_PUBLIC_A":1};\n',
     );
   });
 
@@ -159,5 +159,27 @@ describe("withEnvConfig (Metro)", () => {
     expect(throwMessage(() => withEnvConfig({ projectRoot: dir }, {} as any))).toBe(
       "[envault] Provide either `schema` or `schemaFile` in withEnvConfig options.",
     );
+  });
+});
+
+describe("withEnvConfig (Metro) public-variable guard", () => {
+  it("never writes a non-public variable into the generated module", () => {
+    const dir = tmpDir();
+    const config = withEnvConfig({ projectRoot: dir } as MetroConfig, {
+      schema: makeSchema(() => ({
+        value: { EXPO_PUBLIC_API_URL: "https://api", SECRET: "s3cr3t-value" },
+      })),
+    });
+    expect(fs.readFileSync(generatedPath(dir), "utf8")).not.toContain("s3cr3t-value");
+    const message = throwMessage(() =>
+      config.resolver!.resolveRequest!(
+        { originModulePath: path.join(dir, "app.ts") } as any,
+        "virtual:env",
+        "ios",
+      ),
+    );
+    expect(message).toContain("non-public variables into the bundle: SECRET.");
+    expect(message).not.toContain("s3cr3t-value");
+    expect(fs.readFileSync(generatedPath(dir), "utf8")).not.toContain("s3cr3t-value");
   });
 });
